@@ -2417,6 +2417,7 @@ impl AgentPanel {
     pub fn new_agent_thread_with_external_source_prompt(
         &mut self,
         external_source_prompt: Option<ExternalSourcePrompt>,
+        title: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -2424,7 +2425,7 @@ impl AgentPanel {
             None,
             None,
             None,
-            None,
+            title.map(SharedString::from),
             external_source_prompt.map(AgentInitialContent::from),
             true,
             window,

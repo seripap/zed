@@ -51,6 +51,7 @@ pub enum OpenRequestKind {
     },
     AgentPanel {
         external_source_prompt: Option<ExternalSourcePrompt>,
+        title: Option<String>,
     },
     SharedAgentThread {
         session_id: String,
@@ -166,14 +167,26 @@ impl OpenRequest {
     }
 
     fn parse_agent_url(&mut self, agent_path: &str) {
-        // Format: "" or "?prompt=<text>"
-        let external_source_prompt = agent_path.strip_prefix('?').and_then(|query| {
-            url::form_urlencoded::parse(query.as_bytes())
-                .find_map(|(key, value)| (key == "prompt").then_some(value))
-                .and_then(|prompt| ExternalSourcePrompt::new(prompt.as_ref()))
-        });
+        // Format: "" or "?prompt=<text>&title=<text>"
+        let params: Vec<_> = agent_path
+            .strip_prefix('?')
+            .map(|query| url::form_urlencoded::parse(query.as_bytes()).collect())
+            .unwrap_or_default();
+
+        let external_source_prompt = params
+            .iter()
+            .find_map(|(key, value)| (key == "prompt").then_some(value))
+            .and_then(|prompt| ExternalSourcePrompt::new(prompt.as_ref()));
+
+        let title = params
+            .iter()
+            .find_map(|(key, value)| (key == "title").then_some(value))
+            .map(|t| t.to_string())
+            .filter(|t| !t.is_empty());
+
         self.kind = Some(OpenRequestKind::AgentPanel {
             external_source_prompt,
+            title,
         });
     }
 
@@ -805,8 +818,10 @@ mod tests {
         match request.kind {
             Some(OpenRequestKind::AgentPanel {
                 external_source_prompt,
+                title,
             }) => {
                 assert_eq!(external_source_prompt, None);
+                assert_eq!(title, None);
             }
             _ => panic!("Expected AgentPanel kind"),
         }
@@ -837,6 +852,7 @@ mod tests {
         match request.kind {
             Some(OpenRequestKind::AgentPanel {
                 external_source_prompt,
+                title,
             }) => {
                 assert_eq!(
                     external_source_prompt
@@ -844,6 +860,7 @@ mod tests {
                         .map(ExternalSourcePrompt::as_str),
                     Some("Write me a script\nThanks")
                 );
+                assert_eq!(title, None);
             }
             _ => panic!("Expected AgentPanel kind"),
         }
@@ -867,8 +884,84 @@ mod tests {
         match request.kind {
             Some(OpenRequestKind::AgentPanel {
                 external_source_prompt,
+                title,
             }) => {
                 assert_eq!(external_source_prompt, None);
+                assert_eq!(title, None);
+            }
+            _ => panic!("Expected AgentPanel kind"),
+        }
+    }
+
+    #[gpui::test]
+    fn test_parse_agent_url_with_prompt_and_title(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+
+        let mut serializer = url::form_urlencoded::Serializer::new("zed://agent?".to_string());
+        serializer.append_pair("prompt", "Write me a script");
+        serializer.append_pair("title", "My Custom Title");
+        let url = serializer.finish();
+
+        let request = cx.update(|cx| {
+            OpenRequest::parse(
+                RawOpenRequest {
+                    urls: vec![url],
+                    ..Default::default()
+                },
+                cx,
+            )
+            .unwrap()
+        });
+
+        match request.kind {
+            Some(OpenRequestKind::AgentPanel {
+                external_source_prompt,
+                title,
+            }) => {
+                assert_eq!(
+                    external_source_prompt
+                        .as_ref()
+                        .map(ExternalSourcePrompt::as_str),
+                    Some("Write me a script")
+                );
+                assert_eq!(title.as_deref(), Some("My Custom Title"));
+            }
+            _ => panic!("Expected AgentPanel kind"),
+        }
+    }
+
+    #[gpui::test]
+    fn test_parse_agent_url_with_empty_title(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+
+        let mut serializer = url::form_urlencoded::Serializer::new("zed://agent?".to_string());
+        serializer.append_pair("prompt", "Write me a script");
+        serializer.append_pair("title", "");
+        let url = serializer.finish();
+
+        let request = cx.update(|cx| {
+            OpenRequest::parse(
+                RawOpenRequest {
+                    urls: vec![url],
+                    ..Default::default()
+                },
+                cx,
+            )
+            .unwrap()
+        });
+
+        match request.kind {
+            Some(OpenRequestKind::AgentPanel {
+                external_source_prompt,
+                title,
+            }) => {
+                assert_eq!(
+                    external_source_prompt
+                        .as_ref()
+                        .map(ExternalSourcePrompt::as_str),
+                    Some("Write me a script")
+                );
+                assert_eq!(title, None);
             }
             _ => panic!("Expected AgentPanel kind"),
         }

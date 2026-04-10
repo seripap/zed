@@ -929,6 +929,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
             }
             OpenRequestKind::AgentPanel {
                 external_source_prompt,
+                title,
             } => {
                 cx.spawn(async move |cx| {
                     let multi_workspace =
@@ -940,6 +941,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
                                 panel.update(cx, |panel, cx| {
                                     panel.new_agent_thread_with_external_source_prompt(
                                         external_source_prompt,
+                                        title,
                                         window,
                                         cx,
                                     );
